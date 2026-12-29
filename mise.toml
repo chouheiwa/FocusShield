@@ -1,0 +1,23 @@
+[tools]
+node = "22"
+hk = "2"
+"github:jdx/arbitre" = "3"
+zizmor = "1"
+
+[hooks]
+postinstall = "hk install --mise"
+
+[tasks.check]
+run = "npm run type-check"
+
+[tasks.build]
+run = "npm run build && npm run zip"
+
+[tasks.lint-workflows]
+run = """
+arbitre --profile default .github/workflows/*.yml
+zizmor --no-online-audits .github/workflows
+"""
+
+[tasks.gate]
+run = ["mise run check ::: lint-workflows", "mise run build"]
