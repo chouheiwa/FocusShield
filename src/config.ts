@@ -1,6 +1,14 @@
 // 配置管理工具类
 import type { Config, IConfigManager } from './types';
 
+function patternToRegex(pattern: string): RegExp {
+  let regexStr = pattern
+    .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '.*');
+  regexStr = regexStr.replace('://.*\\.', '://(?:.*\\.)?');
+  return new RegExp(`^${regexStr}$`);
+}
+
 export const ConfigManager: IConfigManager = {
   // 获取所有配置
   async getConfig(): Promise<Config> {
@@ -30,12 +38,8 @@ export const ConfigManager: IConfigManager = {
       const hostname = urlObj.hostname;
 
       return patterns.some(pattern => {
-        // 简单的通配符匹配
         if (pattern.includes('*')) {
-          const regex = pattern
-            .replace(/\./g, '\\.')
-            .replace(/\*/g, '.*');
-          return new RegExp(regex).test(url);
+          return patternToRegex(pattern).test(url);
         }
         return url.includes(pattern) || hostname.includes(pattern);
       });

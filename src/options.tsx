@@ -30,18 +30,19 @@ const OptionsPage: React.FC = () => {
   const addSite = (): void => {
     if (!newSite.trim()) return;
 
-    // 简单的URL格式化
     let site = newSite.trim();
-    if (!site.startsWith('http://') && !site.startsWith('https://') && !site.startsWith('*://')) {
-      site = '*://*.' + site + '/*';
+    if (!/^(\*|https?):\/\//.test(site)) {
+      site = '*://*.' + site.replace(/^www\./, '') + '/*';
+    } else if (!site.slice(site.indexOf('://') + 3).includes('/')) {
+      site += '/*';
     }
 
     if (activeTab === 'focus') {
-      const updated = [...focusBlockerSites, site];
+      const updated = Array.from(new Set([...focusBlockerSites, site]));
       setFocusBlockerSites(updated);
       saveSites(updated, fullscreenBlockerSites);
     } else {
-      const updated = [...fullscreenBlockerSites, site];
+      const updated = Array.from(new Set([...fullscreenBlockerSites, site]));
       setFullscreenBlockerSites(updated);
       saveSites(focusBlockerSites, updated);
     }
@@ -61,7 +62,7 @@ const OptionsPage: React.FC = () => {
     }
   };
 
-  const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
     if (e.key === 'Enter') {
       addSite();
     }
@@ -108,7 +109,7 @@ const OptionsPage: React.FC = () => {
                   placeholder="Enter domain (e.g. example.com)"
                   value={newSite}
                   onChange={(e) => setNewSite(e.target.value)}
-                  onKeyPress={handleKeyPress}
+                  onKeyDown={handleKeyDown}
                 />
                 <button className="btn-add" onClick={addSite}>
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
