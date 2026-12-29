@@ -1,84 +1,123 @@
 // Focus Detection Blocker
-// 阻止网页通过 onblur, visibilitychange, mouseleave 等事件检测窗口失焦
+// Hides blur, focus, visibility, mouse-leave and hasFocus state from the page.
 
 (function () {
     'use strict';
 
-    console.log('🛡️ 焦点检测拦截器正在初始化 (Enhanced)...');
+    const nativeToString = Function.prototype.toString;
+    const forgedToString = new WeakMap();
 
-    // 1. 拦截属性事件处理器 (onblur, onfocus, etc.)
-    const eventProps = [
-        { obj: window, props: ['onblur', 'onfocus'] },
-        { obj: document, props: ['onvisibilitychange', 'onmouseleave', 'onmouseout'] },
-        { obj: HTMLElement.prototype, props: ['onmouseleave', 'onmouseout'] }
-    ];
+    function forgeToString(fn, text) {
+        forgedToString.set(fn, text);
+        return fn;
+    }
 
-    eventProps.forEach(({ obj, props }) => {
-        props.forEach(prop => {
-            try {
-                Object.defineProperty(obj, prop, {
-                    get: function () {
-                        return null;
-                    },
-                    set: function (value) {
-                        console.log(`❌ 拦截 ${prop} 赋值`);
-                    },
-                    configurable: true,
-                    enumerable: true
-                });
-            } catch (e) {
-                console.error(`⚠️ 设置 ${prop} 拦截失败:`, e);
-            }
-        });
+    function makeGetter(prop, value) {
+        const fn = function () { return value; };
+        try {
+            Object.defineProperty(fn, 'name', { value: `get ${prop}`, configurable: true });
+        } catch (e) {}
+        return forgeToString(fn, `function get ${prop}() { [native code] }`);
+    }
+
+    function makeSetter(prop) {
+        const fn = function () {};
+        try {
+            Object.defineProperty(fn, 'name', { value: `set ${prop}`, configurable: true });
+        } catch (e) {}
+        return forgeToString(fn, `function set ${prop}() { [native code] }`);
+    }
+
+    function fakeNative(fn, name) {
+        try {
+            Object.defineProperty(fn, 'name', { value: name, configurable: true });
+        } catch (e) {}
+        return forgeToString(fn, `function ${name}() { [native code] }`);
+    }
+
+    const toString = function () {
+        if (forgedToString.has(this)) return forgedToString.get(this);
+        return nativeToString.call(this);
+    };
+    fakeNative(toString, 'toString');
+    Object.defineProperty(Function.prototype, 'toString', {
+        value: toString,
+        writable: true,
+        configurable: true,
+        enumerable: false
     });
 
-    // 2. 拦截 addEventListener (核心)
-    // 使用 EventTarget.prototype 可以覆盖 Window, Document, Element 等所有目标
+    ['onblur', 'onfocus', 'onmouseleave', 'onmouseout'].forEach(prop => {
+        try {
+            Object.defineProperty(window, prop, {
+                get: makeGetter(prop, null),
+                set: makeSetter(prop),
+                configurable: true,
+                enumerable: true
+            });
+        } catch (e) {}
+    });
+
+    ['onvisibilitychange', 'onwebkitvisibilitychange', 'onmouseleave', 'onmouseout'].forEach(prop => {
+        try {
+            Object.defineProperty(Document.prototype, prop, {
+                get: makeGetter(prop, null),
+                set: makeSetter(prop),
+                configurable: true,
+                enumerable: true
+            });
+        } catch (e) {}
+    });
+
     const originalAddEventListener = EventTarget.prototype.addEventListener;
 
-    EventTarget.prototype.addEventListener = function (type, listener, options) {
-        // 拦截 window 上的 blur/focus
+    const addEventListener = function (type, listener, options) {
         if (this === window && (type === 'blur' || type === 'focus')) {
-            console.log(`🚫 拦截 window.${type} 监听器`);
             return;
         }
 
-        // 拦截 document 上的 visibilitychange
-        if (this === document && type === 'visibilitychange') {
-            console.log('🚫 拦截 document.visibilitychange 监听器');
+        if (this === document && (type === 'visibilitychange' || type === 'webkitvisibilitychange')) {
             return;
         }
 
-        // 拦截 document/body 上的鼠标离开事件 (用于检测切屏)
-        // 注意：拦截所有元素的 mouseout/mouseleave 可能会破坏 UI (如 tooltip)
-        // 所以我们主要针对 window, document, 和 body
         if ((this === window || this === document || this === document.body || this === document.documentElement) &&
             (type === 'mouseleave' || type === 'mouseout')) {
-            console.log(`🚫 拦截 ${this.constructor.name}.${type} 监听器`);
             return;
         }
 
         return originalAddEventListener.call(this, type, listener, options);
     };
+    fakeNative(addEventListener, 'addEventListener');
+    Object.defineProperty(EventTarget.prototype, 'addEventListener', {
+        value: addEventListener,
+        writable: true,
+        configurable: true,
+        enumerable: true
+    });
 
-    // 3. 伪造 document 状态
-    try {
-        Object.defineProperty(Document.prototype, 'hidden', {
-            get: () => false,
-            configurable: true
-        });
+    const visibilityProps = {
+        hidden: false,
+        visibilityState: 'visible',
+        webkitHidden: false,
+        webkitVisibilityState: 'visible'
+    };
 
-        Object.defineProperty(Document.prototype, 'visibilityState', {
-            get: () => 'visible',
-            configurable: true
-        });
+    Object.entries(visibilityProps).forEach(([prop, value]) => {
+        try {
+            Object.defineProperty(Document.prototype, prop, {
+                get: makeGetter(prop, value),
+                configurable: true,
+                enumerable: true
+            });
+        } catch (e) {}
+    });
 
-        // 覆盖 hasFocus
-        Document.prototype.hasFocus = () => true;
-
-    } catch (e) {
-        console.error('⚠️ 设置 document 状态拦截失败:', e);
-    }
-
-    console.log('🎉 增强版焦点检测拦截器已激活！');
+    const hasFocus = function () { return true; };
+    fakeNative(hasFocus, 'hasFocus');
+    Object.defineProperty(Document.prototype, 'hasFocus', {
+        value: hasFocus,
+        writable: true,
+        configurable: true,
+        enumerable: true
+    });
 })();
