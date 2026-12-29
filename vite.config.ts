@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { resolve } from 'path';
+import { resolve } from 'node:path';
+
+const root = import.meta.dirname;
 
 export default defineConfig({
   plugins: [react()],
@@ -10,8 +12,8 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       input: {
-        options: resolve(__dirname, 'options.html'),
-        popup: resolve(__dirname, 'popup.html'),
+        options: resolve(root, 'options.html'),
+        popup: resolve(root, 'popup.html'),
       },
       output: {
         entryFileNames: '[name].js',
@@ -23,7 +25,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': resolve(__dirname, 'src'),
+      '@': resolve(root, 'src'),
     },
   },
 });
